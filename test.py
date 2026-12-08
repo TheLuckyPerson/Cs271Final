@@ -1,19 +1,14 @@
-
 import os
 
-ROOT = "AI-Art-dataset-main/data/raw/AI-ArtBench"
+train_dir = r"AI-Art-dataset-main\data\raw\AI-ArtBench\train"
+test_dir = r"AI-Art-dataset-main\data\raw\AI-ArtBench\test"
 
-for split in ["train", "test"]:
-    print(f"\n{split.upper()}")
+print("TRAIN:")
+for name in sorted(os.listdir(train_dir)):
+    if os.path.isdir(os.path.join(train_dir, name)):
+        print(name)
 
-    split_path = os.path.join(ROOT, split)
-
-    for category in sorted(os.listdir(split_path)):
-        folder = os.path.join(split_path, category)
-
-        if os.path.isdir(folder):
-            count = sum(
-                1 for f in os.listdir(folder)
-                if f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
-            )
-            print(f"{category}: {count}")
+print("\nTEST:")
+for name in sorted(os.listdir(test_dir)):
+    if os.path.isdir(os.path.join(test_dir, name)):
+        print(name)
