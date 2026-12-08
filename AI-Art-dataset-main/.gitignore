@@ -1,0 +1,13 @@
+# Ignore image files in data folder
+data/**/*.jpg
+data/**/*.jpeg
+data/**/*.png
+data/**/*.gif
+data/**/*.bmp
+data/**/*.svg
+data/*
+
+# Cache files and directories
+__pycache__/
+*.pyc
+*.pyo

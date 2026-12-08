@@ -1,0 +1,18 @@
+{
+  "architecture_families": {},
+  "totals": {
+    "real": 0,
+    "fake": 0,
+    "failed": 0,
+    "skipped": 0,
+    "total": 0
+  },
+  "processing_config": {
+    "target_size": [
+      512,
+      512
+    ],
+    "min_size": 100,
+    "format": "PNG RGB"
+  }
+}
