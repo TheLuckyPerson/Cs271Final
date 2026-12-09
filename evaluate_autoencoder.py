@@ -68,7 +68,9 @@ dataset = ArtDataset()
 loader = DataLoader(dataset, batch_size=BATCH_SIZE, shuffle=False)
 
 model = Autoencoder().to(DEVICE)
-model.load_state_dict(torch.load("baseline_autoencoder.pth", map_location=DEVICE))
+model.load_state_dict(
+    torch.load("baseline_autoencoder.pth", map_location=DEVICE)
+)
 model.eval()
 
 threshold = float(np.load("baseline_threshold.npy"))
@@ -80,14 +82,20 @@ categories = []
 
 with torch.no_grad():
     for images, labels, batch_categories in loader:
-        reconstructed = model(images.to(DEVICE))
-        batch_errors = ((images.to(DEVICE) - reconstructed) ** 2).mean(dim=(1, 2, 3))
+        images = images.to(DEVICE)
+        reconstructed = model(images)
+
+        batch_errors = ((images - reconstructed) ** 2).mean(dim=(1, 2, 3))
 
         errors.extend(batch_errors.numpy())
         true_labels.extend(labels.numpy())
         categories.extend(batch_categories)
 
-predicted_labels = [1 if error > threshold else 0 for error in errors]
+true_labels = np.array(true_labels)
+errors = np.array(errors)
+categories = np.array(categories)
+
+predicted_labels = (errors > threshold).astype(int)
 
 print("Threshold:", threshold)
 print("\nOverall results")
@@ -96,8 +104,10 @@ print("Precision:", precision_score(true_labels, predicted_labels, zero_division
 print("Recall:", recall_score(true_labels, predicted_labels, zero_division=0))
 print("F1:", f1_score(true_labels, predicted_labels, zero_division=0))
 print("ROC-AUC:", roc_auc_score(true_labels, errors))
+
 print("\nConfusion matrix:")
 print(confusion_matrix(true_labels, predicted_labels))
+
 print("\nClassification report:")
 print(classification_report(
     true_labels,
@@ -106,14 +116,43 @@ print(classification_report(
     zero_division=0
 ))
 
-print("\nResults by category:")
+human_mask = true_labels == 0
+human_predictions = predicted_labels[human_mask]
+
+human_recognition_rate = np.mean(human_predictions == 0)
+false_positive_rate = np.mean(human_predictions == 1)
+
+print("\nHuman artwork results")
+print("Human recognition rate:", round(human_recognition_rate, 4))
+print("False positive rate:", round(false_positive_rate, 4))
+
+print("\nAI detection by category")
+
 for category in sorted(set(categories)):
-    indices = [i for i, c in enumerate(categories) if c == category]
-    category_labels = [true_labels[i] for i in indices]
-    category_predictions = [predicted_labels[i] for i in indices]
+    mask = categories == category
+    category_labels = true_labels[mask]
+    category_predictions = predicted_labels[mask]
+
+    if np.all(category_labels == 1):
+        print(
+            category,
+            "Images:", len(category_labels),
+            "Detection recall:",
+            round(recall_score(
+                category_labels,
+                category_predictions,
+                zero_division=0
+            ), 4)
+        )
+
+print("\nHuman recognition by style")
+
+for category in sorted(set(categories[human_mask])):
+    mask = (categories == category) & human_mask
+    recognition_rate = np.mean(predicted_labels[mask] == 0)
 
     print(
         category,
-        "Accuracy:", round(accuracy_score(category_labels, category_predictions), 4),
-        "Recall:", round(recall_score(category_labels, category_predictions, zero_division=0), 4)
+        "Images:", np.sum(mask),
+        "Recognition rate:", round(recognition_rate, 4)
     )

@@ -1,6 +1,7 @@
 
 import csv
 import torch
+import mlflow
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms
@@ -8,8 +9,11 @@ from PIL import Image
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-MANIFEST = ROOT / "cnn_manifest.csv"
-MODEL_PATH = ROOT / "baseline_cnn.pth"
+
+TRAINING_CATEGORY = "AI_SD"
+
+MANIFEST = ROOT / f"cnn_{TRAINING_CATEGORY.lower()}_manifest.csv"
+MODEL_PATH = ROOT / f"cnn_{TRAINING_CATEGORY.lower()}.pth"
 
 IMAGE_SIZE = 64
 BATCH_SIZE = 32
@@ -17,6 +21,10 @@ EPOCHS = 5
 LEARNING_RATE = 0.001
 
 device = torch.device("cpu")
+
+mlflow.set_tracking_uri(f"sqlite:///{(ROOT / 'mlflow.db').as_posix()}")
+mlflow.set_experiment("AI Art Detection")
+
 
 class ArtDataset(Dataset):
     def __init__(self, rows):
@@ -93,62 +101,89 @@ optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
 
 best_val_accuracy = 0.0
 
-for epoch in range(EPOCHS):
-    model.train()
-    total_loss = 0.0
-    correct = 0
-    total = 0
+with mlflow.start_run(
+        run_name=f"CNN_{TRAINING_CATEGORY}_lr{LEARNING_RATE}_bs{BATCH_SIZE}_ep{EPOCHS}"
+):
+    mlflow.log_params({
+        "model": "VanillaCNN",
+        "training_category": TRAINING_CATEGORY,
+        "image_size": IMAGE_SIZE,
+        "batch_size": BATCH_SIZE,
+        "epochs": EPOCHS,
+        "learning_rate": LEARNING_RATE,
+        "optimizer": "Adam",
+        "loss_function": "CrossEntropyLoss",
+        "training_data": f"Human + {TRAINING_CATEGORY}",
+        "train_samples": len(train_rows),
+        "validation_samples": len(val_rows)
+    })
 
-    for images, labels in train_loader:
-        images = images.to(device)
-        labels = labels.to(device)
+    for epoch in range(EPOCHS):
+        model.train()
+        total_loss = 0.0
+        correct = 0
+        total = 0
 
-        optimizer.zero_grad()
-        outputs = model(images)
-        loss = criterion(outputs, labels)
-        loss.backward()
-        optimizer.step()
-
-        total_loss += loss.item() * labels.size(0)
-        predictions = outputs.argmax(dim=1)
-        correct += (predictions == labels).sum().item()
-        total += labels.size(0)
-
-    train_loss = total_loss / total
-    train_accuracy = correct / total
-
-    model.eval()
-    val_correct = 0
-    val_total = 0
-    val_loss = 0.0
-
-    with torch.no_grad():
-        for images, labels in val_loader:
+        for images, labels in train_loader:
             images = images.to(device)
             labels = labels.to(device)
 
+            optimizer.zero_grad()
             outputs = model(images)
             loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
 
-            val_loss += loss.item() * labels.size(0)
+            total_loss += loss.item() * labels.size(0)
             predictions = outputs.argmax(dim=1)
-            val_correct += (predictions == labels).sum().item()
-            val_total += labels.size(0)
+            correct += (predictions == labels).sum().item()
+            total += labels.size(0)
 
-    val_loss /= val_total
-    val_accuracy = val_correct / val_total
+        train_loss = total_loss / total
+        train_accuracy = correct / total
 
-    print(
-        f"Epoch {epoch + 1}/{EPOCHS} | "
-        f"Train Loss: {train_loss:.4f} | "
-        f"Train Accuracy: {train_accuracy:.4f} | "
-        f"Val Loss: {val_loss:.4f} | "
-        f"Val Accuracy: {val_accuracy:.4f}"
-    )
+        model.eval()
+        val_correct = 0
+        val_total = 0
+        val_loss = 0.0
 
-    if val_accuracy > best_val_accuracy:
-        best_val_accuracy = val_accuracy
-        torch.save(model.state_dict(), MODEL_PATH)
+        with torch.no_grad():
+            for images, labels in val_loader:
+                images = images.to(device)
+                labels = labels.to(device)
+
+                outputs = model(images)
+                loss = criterion(outputs, labels)
+
+                val_loss += loss.item() * labels.size(0)
+                predictions = outputs.argmax(dim=1)
+                val_correct += (predictions == labels).sum().item()
+                val_total += labels.size(0)
+
+        val_loss /= val_total
+        val_accuracy = val_correct / val_total
+
+        mlflow.log_metrics({
+            "train_loss": train_loss,
+            "train_accuracy": train_accuracy,
+            "val_loss": val_loss,
+            "val_accuracy": val_accuracy
+        }, step=epoch + 1)
+
+        print(
+            f"Epoch {epoch + 1}/{EPOCHS} | "
+            f"Train Loss: {train_loss:.4f} | "
+            f"Train Accuracy: {train_accuracy:.4f} | "
+            f"Val Loss: {val_loss:.4f} | "
+            f"Val Accuracy: {val_accuracy:.4f}"
+        )
+
+        if val_accuracy > best_val_accuracy:
+            best_val_accuracy = val_accuracy
+            torch.save(model.state_dict(), MODEL_PATH)
+
+    mlflow.log_metric("best_val_accuracy", best_val_accuracy)
+    mlflow.log_artifact(str(MODEL_PATH))
 
 print(f"\nBest validation accuracy: {best_val_accuracy:.4f}")
 print(f"Saved model to {MODEL_PATH}")
