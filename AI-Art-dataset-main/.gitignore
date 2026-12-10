@@ -5,7 +5,6 @@ data/**/*.png
 data/**/*.gif
 data/**/*.bmp
 data/**/*.svg
-data/*
 
 # Cache files and directories
 __pycache__/
